@@ -195,6 +195,26 @@ class TestLearnedLimitHygiene:
         assert scope and scope != credential_scope("sk-ant-other-value")
         assert credential_scope(None) == credential_scope("") == ""
 
+    def test_credential_scope_is_random_and_stable_while_cached(self):
+        import hashlib
+
+        credential = "sk-ant-secret-value"
+        scope = credential_scope(credential)
+        assert scope == credential_scope(credential) == credential_scope(f" {credential} ")
+        assert scope != credential_scope("sk-ant-secret-valuf")
+        assert credential not in scope and "sk-ant" not in scope
+        for algo in ("sha256", "sha1", "md5"):
+            assert scope not in hashlib.new(algo, credential.encode()).hexdigest()
+
+    def test_credential_scope_cache_stays_bounded(self):
+        from headroom.proxy import context_guard
+
+        first = credential_scope("sk-first")
+        for index in range(context_guard._SCOPE_CACHE_MAX + 50):
+            credential_scope(f"sk-filler-{index}")
+        assert len(context_guard._scope_tags) == context_guard._SCOPE_CACHE_MAX
+        assert credential_scope("sk-first") != first  # evicted: a fresh tag
+
     def test_learned_limit_expires(self, monkeypatch):
         # Entitlements get provisioned and gateways get repointed; a lesson
         # from an hour ago must not hold the budget down forever.
